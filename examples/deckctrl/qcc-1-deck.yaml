@@ -1,0 +1,21 @@
+# Example only: how to describe a deck using the QCC-1 platform, here with
+# the pin mapping of the WiFi Camera Deck. It illustrates the format and is
+# not the reference configuration of any product.
+version_major: 0
+version_minor: 1
+vid: 0xBC
+pid: 0x15
+rev: 'A'
+name: bcCam
+partitions:
+  - type: PLAT
+    platform: QCC-1
+    pins:
+      - { role: PWR, gpio: 12 }
+      - { role: EN, gpio: 2 }
+      - { role: BOOT, gpio: 7 }
+      - { role: USEL, gpio: 0 }
+  - type: LINK
+    protocol: syslink2
+    port: platform
+    baud: 1000000
