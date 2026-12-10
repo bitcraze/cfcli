@@ -211,7 +211,8 @@ impl FirmwareUpgrade {
     fn convert_platform_to_release_name(platform: &String) -> Result<String, anyhow::Error> {
         match platform.as_str() {
             "Crazyflie Bolt 1.1" => Ok("bolt".to_string()),
-            "Crazyflie 2.1" => Ok("cf2".to_string()),
+            // The cf2 release is built for both the Crazyflie 2.0 and 2.1.
+            "Crazyflie 2.0" | "Crazyflie 2.1" => Ok("cf2".to_string()),
             "Crazyflie 2.1 Brushless" => Ok("cf21bl".to_string()),
             "Flapper (Bolt 1.1)" => Ok("flapper".to_string()),
             "Roadrunner 1.0" => Ok("tag".to_string()),
@@ -443,6 +444,13 @@ pub(crate) mod tests {
             requires: Vec::new(),
             provides: Vec::new(),
         }
+    }
+
+    #[test]
+    fn crazyflie_2_0_and_2_1_share_the_cf2_release() {
+        let name = |p: &str| FirmwareUpgrade::convert_platform_to_release_name(&p.to_string()).unwrap();
+        assert_eq!(name("Crazyflie 2.0"), "cf2");
+        assert_eq!(name("Crazyflie 2.1"), "cf2");
     }
 
     #[test]
