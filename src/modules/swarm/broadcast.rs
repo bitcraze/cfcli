@@ -61,6 +61,11 @@ pub struct Job<'u> {
     /// Its index in the runner's targets.
     pub index: usize,
     pub platform: String,
+    /// Its firmware platform (see [`firmware_platform`]): Crazyflies of one
+    /// firmware platform, like the Crazyflie 2.0 and 2.1, take one broadcast.
+    ///
+    /// [`firmware_platform`]: crate::utils::firmware::firmware_platform
+    pub firmware_platform: String,
     pub upgrade: &'u FirmwareUpgrade,
 }
 
@@ -280,7 +285,7 @@ pub async fn flash(runner: &Runner<'_>, jobs: &[Job<'_>], toc_cache: ConfigTocCa
         }
     }
 
-    // Broadcast groups: the Crazyflies of one platform (the same images)
+    // Broadcast groups: the Crazyflies of one firmware platform (the same images)
     // whose bootloaders take it and have the same flash layout as the first.
     let mut groups: Vec<Vec<Session>> = Vec::new();
     let mut unicast: Vec<Session> = Vec::new();
@@ -306,7 +311,7 @@ pub async fn flash(runner: &Runner<'_>, jobs: &[Job<'_>], toc_cache: ConfigTocCa
             continue;
         }
         let group = groups.iter_mut().find(|group| {
-            group[0].job.platform == session.job.platform && group[0].layout() == session.layout()
+            group[0].job.firmware_platform == session.job.firmware_platform && group[0].layout() == session.layout()
         });
         match group {
             Some(group) => group.push(session),
@@ -491,11 +496,14 @@ async fn broadcast_group<'j, 'u>(
 
     let images = images(armed[0].job.upgrade);
     let names: Vec<&str> = armed.iter().map(|session| session.name.as_str()).collect();
+    let mut platforms: Vec<&str> = armed.iter().map(|session| session.job.platform.as_str()).collect();
+    platforms.sort_unstable();
+    platforms.dedup();
     println!();
     println!(
         "Broadcast to {} ({}): {}",
         count(armed.len(), "Crazyflie"),
-        armed[0].job.platform,
+        platforms.join(" / "),
         names.join(", ")
     );
 

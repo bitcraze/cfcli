@@ -76,10 +76,11 @@ Options:
           Use coldboot (i.e rescue mode) to flash the device
 
       --platform <PLATFORM>
-          Platform to use when cold-booting (skips connecting to running firmware).
-          If not specified in cold-boot mode, you will be prompted to select one.
+          Firmware platform to use when cold-booting (skips connecting to running
+          firmware). If not specified in cold-boot mode, you will be prompted to
+          select one.
 
-          Valid values: cf21, cf21bl, bolt11, flapper, tag
+          Valid values: cf2 (Crazyflie 2.0 and 2.1), cf21bl, bolt, flapper, tag
 ```
 
 ### Flash examples

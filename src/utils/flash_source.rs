@@ -10,35 +10,47 @@ use crate::error::CliError;
 use crate::modules::bootloader;
 use crate::utils::firmware::{self, FirmwareUpgrade};
 
-/// The platforms `--platform` takes: the short name, and the name the
-/// Crazyflie reports.
+/// The values `--platform` takes: the firmware platforms, each with the
+/// Crazyflies that run its firmware.
 const PLATFORMS: [(&str, &str); 5] = [
-    ("cf21", "Crazyflie 2.1"),
+    ("cf2", "Crazyflie 2.0 and 2.1"),
     ("cf21bl", "Crazyflie 2.1 Brushless"),
-    ("bolt11", "Crazyflie Bolt 1.1"),
-    ("flapper", "Flapper (Bolt 1.1)"),
-    ("tag", "Roadrunner 1.0"),
+    ("bolt", "Crazyflie Bolt"),
+    ("flapper", "Flapper"),
+    ("tag", "Roadrunner"),
 ];
 
-/// The name a Crazyflie reports for a `--platform` short name.
-pub fn platform_name(short: &str) -> Result<&'static str> {
+/// The firmware platform for a `--platform` value.
+pub fn parse_platform(name: &str) -> Result<&'static str> {
     PLATFORMS
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(short))
-        .map(|(_, platform)| *platform)
+        .find(|(platform, _)| platform.eq_ignore_ascii_case(name))
+        .map(|(platform, _)| *platform)
         .ok_or_else(|| {
-            let valid: Vec<&str> = PLATFORMS.iter().map(|(name, _)| *name).collect();
+            let valid: Vec<&str> = PLATFORMS.iter().map(|(platform, _)| *platform).collect();
             anyhow!(CliError::InvalidValue(format!(
                 "unknown platform '{}'. Valid options: {}",
-                short,
+                name,
                 valid.join(", ")
             )))
         })
 }
 
-/// The names Crazyflies report, to pick from.
-pub fn platform_names() -> Vec<&'static str> {
-    PLATFORMS.iter().map(|(_, platform)| *platform).collect()
+/// A firmware platform to pick from, shown with the Crazyflies it is for.
+pub struct PlatformChoice {
+    pub platform: &'static str,
+    crazyflies: &'static str,
+}
+
+impl std::fmt::Display for PlatformChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.platform, self.crazyflies)
+    }
+}
+
+/// The firmware platforms to pick from.
+pub fn platform_choices() -> Vec<PlatformChoice> {
+    PLATFORMS.iter().map(|(platform, crazyflies)| PlatformChoice { platform, crazyflies }).collect()
 }
 
 /// The `--bin` keys for the STM32 or the nRF51, whose images are built for
@@ -261,9 +273,9 @@ mod tests {
 
     #[test]
     fn platform_short_names() {
-        assert_eq!(platform_name("cf21bl").unwrap(), "Crazyflie 2.1 Brushless");
-        assert_eq!(platform_name("CF21").unwrap(), "Crazyflie 2.1");
-        assert!(platform_name("cf3").is_err());
+        assert_eq!(parse_platform("cf2").unwrap(), "cf2");
+        assert_eq!(parse_platform("CF21BL").unwrap(), "cf21bl");
+        assert!(parse_platform("cf3").is_err());
     }
 
     #[test]
