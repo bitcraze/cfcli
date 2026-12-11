@@ -18,7 +18,7 @@ use super::runner::{csv_row_for, split, Runner, SwarmRow};
 use crate::error::CliError;
 use crate::modules::bootloader;
 use crate::utils::display::{csv_row, print_table, table};
-use crate::utils::firmware::FirmwareUpgrade;
+use crate::utils::firmware::{firmware_platform, FirmwareUpgrade};
 use crate::utils::flash_source;
 use crate::{ConfigTocCache, SwarmBootloadCommands, SwarmFlashParameters};
 
@@ -113,7 +113,7 @@ async fn flash(
     let source = &params.source;
     // Everything that comes from the command line first, before any
     // Crazyflie is touched.
-    let only = params.platform.as_deref().map(flash_source::platform_name).transpose()?;
+    let only = params.platform.as_deref().map(flash_source::parse_platform).transpose()?;
     let release = flash_source::release(&source.release, non_interactive).await?;
     let bins = flash_source::bins(&source.bin, &source.targets, non_interactive)?;
 
@@ -125,7 +125,7 @@ async fn flash(
         .iter()
         .enumerate()
         .filter_map(|(i, platform)| platform.as_ref().ok().map(|p| (i, p.as_str())))
-        .filter(|(_, platform)| only.is_none_or(|only| *platform == only))
+        .filter(|(_, platform)| only.is_none_or(|only| group(platform) == only))
         .collect();
     if let Some(only) = only {
         if to_flash.is_empty() && platforms.iter().any(Result::is_ok) {
@@ -133,20 +133,29 @@ async fn flash(
         }
     }
 
-    // STM32 and nRF51 images are built for one platform.
+    // STM32 and nRF51 images are built for one firmware platform.
     let named: Vec<(&str, &str)> = to_flash.iter().map(|(i, p)| (runner.targets[*i].name.as_str(), *p)).collect();
     check_one_platform(&flash_source::platform_bound(&bins), &named)?;
 
-    // The files for every platform, all ready before anything is flashed.
-    let mut distinct: Vec<&str> = to_flash.iter().map(|(_, platform)| *platform).collect();
-    distinct.sort_unstable();
-    distinct.dedup();
+    // The files for every firmware platform, all ready before anything is
+    // flashed. Crazyflies of one firmware platform, like the Crazyflie 2.0
+    // and 2.1 (cf2), share them.
+    let mut distinct: Vec<(String, &str)> = Vec::new();
+    for (_, platform) in &to_flash {
+        let group = group(platform);
+        if !distinct.iter().any(|(g, _)| *g == group) {
+            distinct.push((group, platform));
+        }
+    }
     let mut upgrades: Vec<(String, FirmwareUpgrade)> = Vec::new();
     let mut unprepared = 0;
-    for platform in &distinct {
-        let platform = platform.to_string();
-        match FirmwareUpgrade::new(&platform, &release, &source.zip, &bins).await {
-            Ok(upgrade) => upgrades.push((platform, upgrade)),
+    for (group, platform) in &distinct {
+        let upgrade = match firmware_platform(platform) {
+            Ok(firmware_platform) => FirmwareUpgrade::new(firmware_platform, &release, &source.zip, &bins).await,
+            Err(e) => Err(e),
+        };
+        match upgrade {
+            Ok(upgrade) => upgrades.push((group.clone(), upgrade)),
             Err(e) => {
                 eprintln!("{}: {:#}", platform, e);
                 unprepared += 1;
@@ -194,13 +203,14 @@ async fn flash(
             }
         };
         shown_platforms[i] = platform.clone();
-        match upgrades.iter().find(|(p, _)| *p == platform) {
+        let firmware_platform = group(&platform);
+        match upgrades.iter().find(|(fp, _)| *fp == firmware_platform) {
             // Left out by --platform.
             None => results[i] = Some(Ok("skipped".to_string())),
             Some((_, upgrade)) if upgrade.get_target_and_types().is_empty() => {
                 results[i] = Some(Ok(format!("nothing to flash for {}", platform)));
             }
-            Some((_, upgrade)) => jobs.push(Job { index: i, platform, upgrade }),
+            Some((_, upgrade)) => jobs.push(Job { index: i, platform, firmware_platform, upgrade }),
         }
     }
 
@@ -245,27 +255,41 @@ async fn flash(
     outcome.finish()
 }
 
+/// The firmware platform of a Crazyflie, from the platform it reports, to
+/// group Crazyflies by. A platform cfcli doesn't know is a group of its own;
+/// its firmware can't be prepared.
+fn group(platform: &str) -> String {
+    firmware_platform(platform).map(str::to_string).unwrap_or_else(|_| platform.to_string())
+}
+
 /// Refuse STM32 and nRF51 images (`bound`, the `--bin` keys) for Crazyflies
-/// of more than one platform (`to_flash`: name and platform each).
+/// of more than one firmware platform (`to_flash`: name and platform each).
+/// The Crazyflie 2.0 and 2.1 are one firmware platform (cf2), so they take
+/// the same images.
 fn check_one_platform(bound: &[String], to_flash: &[(&str, &str)]) -> Result<()> {
     if bound.is_empty() {
         return Ok(());
     }
-    let mut by_platform: Vec<(&str, Vec<&str>)> = Vec::new();
+    // Per firmware platform: the names of its Crazyflies.
+    let mut by_firmware_platform: Vec<(String, Vec<&str>)> = Vec::new();
     for (name, platform) in to_flash {
-        match by_platform.iter_mut().find(|(p, _)| p == platform) {
+        let firmware_platform = group(platform);
+        match by_firmware_platform.iter_mut().find(|(fp, _)| *fp == firmware_platform) {
             Some((_, names)) => names.push(name),
-            None => by_platform.push((platform, vec![name])),
+            None => by_firmware_platform.push((firmware_platform, vec![name])),
         }
     }
-    if by_platform.len() <= 1 {
+    if by_firmware_platform.len() <= 1 {
         return Ok(());
     }
-    let groups: Vec<String> =
-        by_platform.iter().map(|(platform, names)| format!("{} ({})", platform, names.join(", "))).collect();
+    let groups: Vec<String> = by_firmware_platform
+        .iter()
+        .map(|(firmware_platform, names)| format!("{} ({})", firmware_platform, names.join(", ")))
+        .collect();
     bail!(CliError::InvalidValue(format!(
-        "--bin {} {} built for one platform, but the Crazyflies to flash are {}. Flash one platform at a \
-         time with --platform, or use --release, which has the files for every platform",
+        "--bin {} {} built for one firmware platform, but the Crazyflies to flash need different ones: {}. \
+         Pick the Crazyflies of one firmware platform with --cf, or use --release, which has the files for \
+         every platform",
         bound.join(", "),
         if bound.len() == 1 { "is" } else { "are" },
         groups.join(" and ")
@@ -283,7 +307,7 @@ mod tests {
         let err = check_one_platform(&bound, &mixed).unwrap_err();
         let message = format!("{:#}", err);
         assert!(
-            message.contains("Crazyflie 2.1 (CF-01, CF-03) and Crazyflie 2.1 Brushless (CF-02)"),
+            message.contains("cf2 (CF-01, CF-03) and cf21bl (CF-02)"),
             "{}",
             message
         );
@@ -291,5 +315,21 @@ mod tests {
         // One platform, or no STM32/nRF51 image, is fine.
         assert!(check_one_platform(&bound, &mixed[..1]).is_ok());
         assert!(check_one_platform(&[], &mixed).is_ok());
+    }
+
+    #[test]
+    fn crazyflie_2_0_and_2_1_are_one_firmware_platform() {
+        let bound = vec!["stm32-fw".to_string()];
+        let cf2 = [("CF-01", "Crazyflie 2.0"), ("CF-02", "Crazyflie 2.1")];
+        assert!(check_one_platform(&bound, &cf2).is_ok());
+
+        let mixed = [("CF-01", "Crazyflie 2.0"), ("CF-02", "Crazyflie 2.1 Brushless"), ("CF-03", "Crazyflie 2.1")];
+        let err = check_one_platform(&bound, &mixed).unwrap_err();
+        let message = format!("{:#}", err);
+        assert!(
+            message.contains("cf2 (CF-01, CF-03) and cf21bl (CF-02)"),
+            "{}",
+            message
+        );
     }
 }

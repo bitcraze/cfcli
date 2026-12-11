@@ -796,11 +796,11 @@ enum SwarmBootloadCommands {
 struct SwarmFlashParameters {
     #[clap(flatten)]
     source: FirmwareSourceArgs,
-    /// Only flash the Crazyflies of this platform. STM32 and nRF51 images
-    /// given with --bin are built for one platform, so a swarm with several
-    /// platforms is flashed one platform at a time.
+    /// Only flash the Crazyflies of this firmware platform. STM32 and nRF51
+    /// images given with --bin are built for one firmware platform, so a
+    /// swarm of several is flashed one at a time.
     ///
-    /// Valid values: cf21, cf21bl, bolt11, flapper, tag
+    /// Valid values: cf2 (Crazyflie 2.0 and 2.1), cf21bl, bolt, flapper, tag
     #[clap(long, verbatim_doc_comment)]
     platform: Option<String>,
     /// Flash the Crazyflies one after another, also those whose bootloaders
@@ -1341,10 +1341,11 @@ struct FlashParameters {
   /// Use coldboot (i.e rescue mode) to flash the device
   #[clap(long, default_value_t = false)]
   cold: bool,
-  /// Platform to use when cold-booting (skips connecting to running firmware).
-  /// If not specified in cold-boot mode, you will be prompted to select one.
+  /// Firmware platform to use when cold-booting (skips connecting to running
+  /// firmware). If not specified in cold-boot mode, you will be prompted to
+  /// select one.
   ///
-  /// Valid values: cf21, cf21bl, bolt11, flapper, tag
+  /// Valid values: cf2 (Crazyflie 2.0 and 2.1), cf21bl, bolt, flapper, tag
   #[clap(long, verbatim_doc_comment)]
   platform: Option<String>,
 }

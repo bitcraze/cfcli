@@ -516,19 +516,21 @@ Crazyradios.
 
 A release has the files for every platform, so `--release` flashes each
 Crazyflie with the files of its own platform. STM32 and nRF51 images given
-with `--bin` are built for one platform, so they are only flashed when all the
-Crazyflies to flash have the same platform; otherwise the command stops
-before flashing anything. Deck firmware works whatever the Crazyflie.
+with `--bin` are built for one firmware platform, so they are only flashed
+when all the Crazyflies to flash are of the same firmware platform; otherwise
+the command stops before flashing anything. The Crazyflie 2.0 and 2.1 are one
+firmware platform (`cf2`), so a swarm of both is flashed, and broadcast to, as
+one. Deck firmware works whatever the Crazyflie.
 An nRF51 bootloader given with `--bin` is asked about once for the whole
 swarm, or accepted up front with `--accept-bootloader-risk` (see
 [Flashing the nRF51 bootloader](bootload.md#flashing-the-nrf51-bootloader)).
 
-`--platform` flashes only the Crazyflies of one platform (`cf21`, `cf21bl`,
-`bolt11`, `flapper` or `tag`), the others are skipped:
+`--platform` flashes only the Crazyflies of one firmware platform (`cf2`,
+`cf21bl`, `bolt`, `flapper` or `tag`), the others are skipped:
 
 ```bash
 cfcli swarm bootload flash --platform cf21bl --bin stm32-fw=cf21bl.bin
-cfcli swarm bootload flash --platform cf21 --bin stm32-fw=cf21.bin
+cfcli swarm bootload flash --platform cf2 --bin stm32-fw=cf2.bin
 ```
 
 `swarm bootload info` shows the bootloader versions of each Crazyflie. It

@@ -1728,13 +1728,13 @@ async fn run() -> Result<()> {
                     // so we cannot connect to query the platform. Use the --platform
                     // flag or ask the user interactively.
                     match &params.platform {
-                      Some(p) => utils::flash_source::platform_name(p)?.to_string(),
+                      Some(p) => utils::flash_source::parse_platform(p)?,
                       None => {
                         require_arg(non_interactive, "--platform")?;
-                        Select::new("Select the platform:", utils::flash_source::platform_names())
+                        Select::new("Select the platform:", utils::flash_source::platform_choices())
                           .prompt()
                           .map_err(|_| anyhow::anyhow!("No platform selected"))?
-                          .to_string()
+                          .platform
                       }
                     }
                   } else {
@@ -1742,11 +1742,11 @@ async fn run() -> Result<()> {
                     let platform = cf.platform.device_type_name().await?;
                     save_and_disconnect(connected_cf.as_ref().unwrap(), preserve_console).await;
                     connected_cf.take();
-                    platform
+                    utils::firmware::firmware_platform(&platform)?
                   };
 
                   // First create a list of firmwares and targets before starting the bootloading
-                  let mut upgrade = utils::firmware::FirmwareUpgrade::new(&platform, &release, &source.zip, &bin_with_selections).await?;
+                  let mut upgrade = utils::firmware::FirmwareUpgrade::new(platform, &release, &source.zip, &bin_with_selections).await?;
                   let selected_target_and_types = utils::flash_source::targets(&upgrade, &source.targets, non_interactive)?;
 
                   upgrade.filter_targets(&selected_target_and_types);

@@ -201,23 +201,28 @@ async fn download_release_zip(release: &String, platform_release: &String) -> Re
     Ok(zip_data)
 }
 
+/// The firmware platform of a Crazyflie, from the platform it reports (its
+/// device type name, like "Crazyflie 2.1"): the `PLATFORM` its firmware is
+/// built for, also the name of its release files. The Crazyflie 2.0 and 2.1
+/// are one firmware platform, `cf2`, and take the same STM32 and nRF51
+/// images.
+pub fn firmware_platform(platform: &str) -> Result<&'static str, anyhow::Error> {
+    match platform {
+        "Crazyflie Bolt 1.1" => Ok("bolt"),
+        "Crazyflie 2.0" | "Crazyflie 2.1" => Ok("cf2"),
+        "Crazyflie 2.1 Brushless" => Ok("cf21bl"),
+        "Flapper (Bolt 1.1)" => Ok("flapper"),
+        "Roadrunner 1.0" => Ok("tag"),
+        _ => bail!("Unknown platform: {}", platform),
+    }
+}
+
 #[derive(Clone)]
 pub struct FirmwareUpgrade {
     bins: HashMap<String, Firmware>,
 }
 
 impl FirmwareUpgrade {
-
-    fn convert_platform_to_release_name(platform: &String) -> Result<String, anyhow::Error> {
-        match platform.as_str() {
-            "Crazyflie Bolt 1.1" => Ok("bolt".to_string()),
-            "Crazyflie 2.1" => Ok("cf2".to_string()),
-            "Crazyflie 2.1 Brushless" => Ok("cf21bl".to_string()),
-            "Flapper (Bolt 1.1)" => Ok("flapper".to_string()),
-            "Roadrunner 1.0" => Ok("tag".to_string()),
-            _ => bail!("Unknown platform: {}", platform),
-        }
-    }
 
     pub fn get_target_and_types(&self) -> Vec<String> {
         self.bins.keys().cloned().collect()
@@ -296,9 +301,10 @@ impl FirmwareUpgrade {
         self.bins.retain(|key, _| selected.contains(key));
     }
 
-    pub async fn new(platform: &String, release: &Option<String>, zip: &Option<String>, bin: &Option<HashMap<String, String>>) -> Result<Self, anyhow::Error> {
+    /// The firmware for a firmware platform (see [`firmware_platform`]).
+    pub async fn new(firmware_platform: &str, release: &Option<String>, zip: &Option<String>, bin: &Option<HashMap<String, String>>) -> Result<Self, anyhow::Error> {
 
-        let platform_release = Self::convert_platform_to_release_name(platform)?;
+        let platform_release = firmware_platform.to_string();
 
         let mut bins = match (release, zip) {
           (Some(release), None) => {
@@ -443,6 +449,12 @@ pub(crate) mod tests {
             requires: Vec::new(),
             provides: Vec::new(),
         }
+    }
+
+    #[test]
+    fn crazyflie_2_0_and_2_1_are_the_cf2_firmware_platform() {
+        assert_eq!(firmware_platform("Crazyflie 2.0").unwrap(), "cf2");
+        assert_eq!(firmware_platform("Crazyflie 2.1").unwrap(), "cf2");
     }
 
     #[test]
