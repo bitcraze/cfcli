@@ -2,8 +2,8 @@
 # ---- cfcli dynamic completion -------------------------------------------
 # Appended by build.rs to the clap-generated zsh completion. build.rs also
 # rewrites the `_default` action of the param/log/console/flash-target/swarm arguments to
-# call the helpers below. Each helper passes the whole current word to `cfcli
-# __complete`, which handles comma-separated lists (returning fully-qualified
+# call the helpers below. Each helper passes the value being completed to
+# `cfcli __complete`, which handles comma-separated lists (returning fully-qualified
 # tokens) and reads only a local cache (never connects).
 # $1 = completion kind. If a second arg is given it becomes the suffix added
 # instead of a trailing space: '=' for `name=value` contexts (cursor lands
@@ -11,14 +11,14 @@
 # (so the next ',' can be typed). With no second arg, the normal trailing
 # space applies.
 _cfcli__dyn() {
-    local cur="${words[CURRENT]}"
+    local cur="$PREFIX"
     local -a cands
     cands=(${(f)"$(cfcli __complete "$1" "$cur" 2>/dev/null)"})
     (( ${#cands} )) || return
     if (( $# >= 2 )); then
-        compadd -U -Q -S "$2" -- $cands
+        compadd -U -Q -i "$IPREFIX" -S "$2" -- $cands
     else
-        compadd -U -Q -- $cands
+        compadd -U -Q -i "$IPREFIX" -- $cands
     fi
 }
 _cfcli_param_names()   { _cfcli__dyn param-names }
@@ -31,15 +31,22 @@ _cfcli_swarm_configs() { _cfcli__dyn swarm-configs }
 _cfcli_lh_configs()    { _cfcli__dyn lh-configs }
 _cfcli_swarm_units()   { _cfcli__dyn swarm-units }
 _cfcli_swarm_unit_list() { _cfcli__dyn swarm-units '' }
-# `--bin` is a comma-separated list of `target=file`. In the current segment
-# (after the last comma) complete the file path once past '=', otherwise the
-# target name (appending '='). `compset -P '*='` moves the `…target=` prefix
-# into IPREFIX so _files completes just the path portion.
+# `--bin` is a comma-separated list of entries, each `target=file` or a bare
+# `file`. Only the current entry (after the last ',') is completed:
+# - past its '=': files only;
+# - before it: flash target names (adding '=') and files, as two groups,
+#   since the entry may be either form.
 _cfcli_flash_bin() {
-    if [[ "${words[CURRENT]##*,}" == *=* ]]; then
-        compset -P '*='
+    compset -P '*,'
+    if compset -P '*='; then
         _files
-    else
-        _cfcli__dyn flash-targets '='
+        return
     fi
+    local -a expl targets
+    local ret=1
+    targets=(${(f)"$(cfcli __complete flash-targets '' 2>/dev/null)"})
+    _description flash-targets expl 'flash target'
+    compadd "$expl[@]" -Q -S '=' -a targets && ret=0
+    _files && ret=0
+    return ret
 }
