@@ -995,7 +995,7 @@ async fn run() -> Result<()> {
                             if let Some(warning) = deck_config.name_warning() {
                                 eprintln!("Warning: {}", warning);
                             }
-                            let bytes = deck_config.to_bytes();
+                            let bytes = deck_config.to_bytes()?;
                             
                             if let Some(output) = &params.output {
                                 std::fs::write(output, &bytes)?;
@@ -1009,7 +1009,7 @@ async fn run() -> Result<()> {
                             if let Some(warning) = deck_config.name_warning() {
                                 eprintln!("Warning: {}", warning);
                             }
-                            let bytes = deck_config.to_bytes();
+                            let bytes = deck_config.to_bytes()?;
 
                             let lister = Lister::new();
                             let probes = lister.list_all();

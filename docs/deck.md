@@ -57,3 +57,38 @@ names are truncated on the deck itself when the configuration is written (see
 
 A deck that has no identity memory at all is not listed — the Crazyflie has no
 way of knowing it is there.
+
+## DeckCtrl configuration
+
+`cfcli util deck-ctrl bingen <config.yaml>` generates the DeckCtrl ROM of a
+deck from a YAML file: the info block (identity, name, manufacturing date) and
+the partition table. `cfcli util deck-ctrl binflash` writes it with a debug
+probe. The format of the ROM is specified in the crazyflie-firmware
+documentation, "DeckCtrl protocol specification", section "ROM partitions".
+
+Partitions are listed under `partitions`, each with a `type`:
+
+```yaml
+partitions:
+  - type: PLAT              # the deck's platform and its pins
+    platform: QCC-1
+    pins:
+      - { role: PWR, gpio: 12 }          # roles are padded to 4 characters
+      - { role: EN, gpio: 2, active_low: false }
+  - type: LINK              # where the deck firmware exposes a link
+    protocol: syslink2
+    port: platform          # platform, uart1, uart2 or i2c
+    baud: 1000000           # for UART ports
+  - type: LINK
+    protocol: syslink2
+    port: i2c
+    address: 0x30           # for the i2c port
+  - type: raw               # any other partition, written as is
+    code: abcd              # lowercase codes are for experiments
+    data: [0x01, 0x02]      # format byte included
+```
+
+cfcli adds the length and the CRC of each partition and the end of table. It
+refuses a configuration that the Crazyflie would not accept, for example two
+`PLAT` partitions, a UART link without a baud rate or an I2C address used by
+DeckCtrl. See `examples/deckctrl/qcc-1-deck.yaml` for an example of a complete deck.
