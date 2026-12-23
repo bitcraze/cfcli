@@ -79,7 +79,7 @@ pub fn get_hardcoded_list_of_targets() -> Vec<&'static str> {
       "nrf51-bootloader+softdevice",
       "bcAI:esp-fw",
       "bcAI:gap8-fw",
-      "bcCam:qcc",
+      "bcCam:qcc-fw",
       "bcLighthouse4-fw",
       "stm32-fw",
       "bcColorLedTop:col-fw",
